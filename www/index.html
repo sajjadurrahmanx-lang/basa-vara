@@ -99,7 +99,9 @@ function go(a){var C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatfo
 async function boot(){
  try{S=await kvGet('S');PIN=(await kvGet('PIN'))||null;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){status('⚠ ডিভাইসে সংরক্ষণের সুবিধা পাওয়া যায়নি')}
  if(!S||!S.p||!S.p.length)S={p:defaults()};
- migrate();renderAll();status('তথ্য শুধু এই ডিভাইসে থাকে। নিয়মিত ⬇ ব্যাকআপ নিন।');if(PIN)showLock()}
+ migrate();renderAll();status('তথ্য শুধু এই ডিভাইসে থাকে। নিয়মিত ⬇ ব্যাকআপ নিন।');
+ try{var dr=await kvGet('DRAFT');if(dr&&dr.t&&dr.cur<S.p.length&&(dr.i===null||S.p[dr.cur].t[dr.i])){cur=dr.cur;renderAll();D={t:dr.t,i:dr.i};drawP();status('আগের অসম্পূর্ণ প্রোফাইল ফিরিয়ে আনা হয়েছে। "সংরক্ষণ" চাপুন।')}}catch(e){}
+ if(PIN)showLock()}
 async function hsh(p){try{var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('bb1:'+p));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0')}).join('')}catch(e){return 'x'+p}}
 function showLock(){document.getElementById('lock').innerHTML='<div class="ov" style="background:var(--bg);align-items:center;z-index:90"><div class="md" style="max-width:340px;text-align:center"><b style="font-size:1.2rem">🔒 পিন দিন</b><input id="pin" type="password" inputmode="numeric" style="margin-top:10px;text-align:center" onkeydown="if(event.key==\'Enter\')unlock()"><div class="mu" id="pe"></div><button class="pri" style="margin-top:10px" onclick="unlock()">খুলুন</button></div></div>'}
 async function unlock(){var v=document.getElementById('pin').value;if(await hsh(v)===PIN)document.getElementById('lock').innerHTML='';else document.getElementById('pe').textContent='পিন ভুল হয়েছে'}
@@ -158,6 +160,10 @@ function termsSec(){var t=getTerms(),p=P(),h='<div class="sec">📜 শর্ত
  return h}
 function sentFromProfile(){D.t.termsSent=true;if(D.i!==null){P().t[D.i].termsSent=true;save()}}
 function markSent(i){var t=P().t[i],c=t.col[MON]||{};if(+c.amt>0&&!t.termsSent){t.termsSent=true;save();setTimeout(renderTable,400)}}
+var DEFREM='সম্মানিত গ্রাহক, আপনি বাসা ভাড়া প্রদানের নির্দিষ্ট সময়সীমা অতিক্রম করেছেন। অনুগ্রহ করে বাসা ভাড়ার টাকা পরিশোধ করুন।';
+function getRem(){if(typeof S.reminder!='string')S.reminder=DEFREM;return S.reminder}
+function remSec(){var m=D.t.mob1;return '<div class="sec">🔔 Reminder</div><p class="mu" style="font-size:.8rem;margin:0">এই লেখা সব ভাড়াটিয়ার জন্য একই। চাইলে বদলাতে পারেন।</p><textarea rows="3" oninput="S.reminder=this.value;save()">'+esc(getRem())+'</textarea><div class="row" style="margin-top:8px;justify-content:space-between;border:1px solid var(--bd);border-radius:10px;padding:8px"><span>মোবাইল: <b>'+esc(m||'নম্বর দেওয়া হয়নি')+'</b></span>'+(m?'<button class="pri" onclick="sendRem()">Send →</button>':'<span class="mu">উপরে মোবাইল নম্বর দিন</span>')+'</div>'}
+function sendRem(){var m=D.t.mob1;if(!m)return;var o=P().owner,u='https://wa.me/'+wa(m)+'?text='+encodeURIComponent(getRem()+(o?'\n\n- '+o:'')),C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform())location.href=u;else window.open(u,'_blank')}
 function editTerm(i,v){getTerms()[i].text=v;save()}
 function delTerm(i){getTerms().splice(i,1);save();drawP()}
 function addTerm(){var v=document.getElementById('nt').value.trim();if(!v)return;getTerms().push({id:uid(),text:v});save();drawP()}
@@ -173,19 +179,23 @@ function showDue(i){var t=P().t[i],c=calc(t,MON),h='<div class="ov"><div class="
  h+=L('মাস','ভাড়া','জমা','বকেয়া',1);c.rows.forEach(function(r){h+=L(mname(r.m),r.rent,r.paid,r.un||'-')});
  h+='<p class="mu" style="font-size:.8rem">জমা টাকা আগে পুরোনো মাসের বকেয়ায় ধরা হয়। শুরুর মাস ঠিক করতে প্রোফাইলের "কোন মাসে উঠেছে" ঘর ব্যবহার করুন।</p></div></div>';
  document.getElementById('m').innerHTML=h;loadImgs()}
-function close_(){document.getElementById('m').innerHTML='';D=null}
+var DT=null;
+function saveDraft(){if(!D)return;kvSet('DRAFT',{cur:cur,i:D.i,t:D.t}).catch(function(){})}
+function clearDraft(){clearTimeout(DT);kvSet('DRAFT',null).catch(function(){})}
+document.addEventListener('input',function(){if(D){clearTimeout(DT);DT=setTimeout(saveDraft,500)}});
+function close_(){document.getElementById('m').innerHTML='';if(D)clearDraft();D=null}
 function askDel(i){var t=P().t[i];document.getElementById('m').innerHTML='<div class="ov"><div class="md" style="max-width:380px"><p><b>'+esc(t.name||'এই ভাড়াটিয়া')+'</b> এর প্রোফাইল ডাটাবেজ থেকে মুছে ফেলবেন?</p><div class="row"><button class="dng" onclick="del('+i+')">হ্যাঁ, মুছুন</button><button onclick="close_()">বাতিল</button></div></div></div>'}
 function del(i){fsRmTenant(P().t[i]);P().t.splice(i,1);save();close_();renderTable()}
-var F=[['name','ভাড়াটিয়ার নাম'],['father','পিতার নাম'],['mother','মাতার নাম'],['dob','জন্ম তারিখ','date'],['addr','স্থায়ী ঠিকানা','area']];
-var SF=[['sName','স্ত্রীর নাম'],['sDob','স্ত্রীর জন্ম তারিখ','date'],['sAddr','স্ত্রীর স্থায়ী ঠিকানা','area'],['sMob','স্ত্রীর মোবাইল নম্বর','tel']];
+var F=[['name','ভাড়াটিয়ার নাম'],['father','পিতার নাম'],['mother','মাতার নাম'],['addr','স্থায়ী ঠিকানা','area']];
+var SF=[['sName','স্ত্রীর নাম'],['sAddr','স্ত্রীর স্থায়ী ঠিকানা','area'],['sMob','স্ত্রীর মোবাইল নম্বর','tel']];
 function openP(i){var t=i===null?{id:uid(),col:{},since:MON,items:[{l:'বাসা ভাড়া',a:''},{l:'পার্কিং ফি',a:''},{l:'গ্যাস বিল',a:''},{l:'ময়লার বিল',a:''}]}:JSON.parse(JSON.stringify(P().t[i]));D={t:t,i:i};drawP()}
 function fld(a){if(a[2]=='area')return '<div style="grid-column:1/-1"><label>'+a[1]+'</label><textarea rows="4" oninput="D.t[\''+a[0]+'\']=this.value">'+esc(D.t[a[0]])+'</textarea></div>';return '<div><label>'+a[1]+'</label><input type="'+(a[2]||'text')+'" value="'+esc(D.t[a[0]])+'" oninput="D.t[\''+a[0]+'\']=this.value"></div>'}
-function img(k,lab){var v=D.t[k];return '<div><label>'+lab+'</label><div class="row"><input type="file" accept="image/*" capture="environment" onchange="pick(this,\''+k+'\')"></div>'+(v?'<img class="th" src="'+isrc(v)+'" data-f="'+(v.indexOf('f:')==0?v:'')+'" onclick="pop(\''+k+'\')"><div class="row"><button onclick="pop(\''+k+'\')">🔍 বড় করে দেখুন</button>'+'<button class="dng" onclick="D.t[\''+k+'\']=\'\';drawP()">সরান</button></div>':'')+'<div class="mu" style="font-size:.85rem">'+esc((D.msg||{})[k]||'')+'</div></div>'}
+function img(k,lab){var v=D.t[k];return '<div><label>'+lab+'</label><div class="row"><label class="chip" style="display:inline-block;margin:0;color:var(--tx);font-size:.9rem">🖼 গ্যালারি / ফাইল<input type="file" accept="image/*" hidden onchange="pick(this,\''+k+'\')"></label><label class="chip" style="display:inline-block;margin:0;color:var(--tx);font-size:.9rem">📷 ক্যামেরা<input type="file" accept="image/*" capture="environment" hidden onchange="pick(this,\''+k+'\')"></label></div>'+(v?'<img class="th" src="'+isrc(v)+'" data-f="'+(v.indexOf('f:')==0?v:'')+'" onclick="pop(\''+k+'\')"><div class="row"><button onclick="pop(\''+k+'\')">🔍 বড় করে দেখুন</button>'+'<button class="dng" onclick="D.t[\''+k+'\']=\'\';drawP()">সরান</button></div>':'')+'<div class="mu" style="font-size:.85rem">'+esc((D.msg||{})[k]||'')+'</div></div>'}
 function drawP(){var t=D.t,h='<div class="ov"><div class="md"><div class="row" style="justify-content:space-between;margin:0"><b style="font-size:1.2rem">ভাড়াটিয়ার প্রোফাইল</b><span>'+(D.i===null?'':'<button onclick="openF('+D.i+')">📁 ফোল্ডার</button> ')+'<button onclick="close_()">✕</button></span></div>';
  h+='<div class="sec">ভাড়াটিয়া</div><div class="g">'+img('photo','ভাড়াটিয়ার নিজের ছবি')+img('nid','ভাড়াটিয়ার NID কার্ড (সামনের পাশ)')+img('nidB','ভাড়াটিয়ার NID কার্ড (পেছনের পাশ)')+F.map(fld).join('')+fld(['mob1','মোবাইল নম্বর ১','tel'])+fld(['mob2','মোবাইল নম্বর ২','tel'])+'</div>';
  h+='<div class="sec">স্ত্রী</div><div class="g">'+img('sNid','স্ত্রীর NID কার্ড (সামনের পাশ)')+img('sNidB','স্ত্রীর NID কার্ড (পেছনের পাশ)')+SF.map(fld).join('')+'</div>';
  h+='<div class="sec">পরিবার ও বাসা</div><div class="g">'+fld(['family','পরিবারের সদস্য সংখ্যা','number'])+fld(['month','কোন মাসে উঠেছে','month'])+fld(['flat','ফ্লোর ও ফ্ল্যাট (যেমন 1-A)'])+img('cert','ম্যারেজ সার্টিফিকেট')+'</div>';
- h+=termsSec();h+='<div class="sec">মোট ভাড়া</div>';
+ h+=termsSec();h+=remSec();h+='<div class="sec">মোট ভাড়া</div>';
  t.items.forEach(function(it,j){h+='<div class="row"><input value="'+esc(it.l)+'" oninput="D.t.items['+j+'].l=this.value"><input type="number" style="max-width:140px" value="'+esc(it.a)+'" oninput="D.t.items['+j+'].a=this.value;tt()"><button class="dng" onclick="D.t.items.splice('+j+',1);drawP()">✕</button></div>'});
  h+='<div class="row"><button onclick="D.t.items.push({l:\'\',a:\'\'});drawP()">+ আইটেম</button></div><div class="tot">সর্বমোট: <span id="tt">'+total(t)+'</span> টাকা</div>';
  h+='<div class="row" style="margin-top:16px"><button class="pri" id="sv" onclick="saveP()">সংরক্ষণ</button><button onclick="close_()">বাতিল</button></div></div></div>';
@@ -195,7 +205,7 @@ async function saveP(){var b=document.getElementById('sv');if(b){b.disabled=true
  var p=P(),orig=D.i===null?null:p.t[D.i];
  try{await persistImgs(p,D.t,orig)}catch(e){status('⚠ ছবি ফোল্ডারে সংরক্ষণ হয়নি। আবার চেষ্টা করুন।');if(b){b.disabled=false;b.textContent='সংরক্ষণ'}return}
  if(D.i===null)p.t.push(D.t);else p.t[D.i]=D.t;save();close_();renderTable()}
-function pick(el,k){var f=el.files[0];if(!f)return;var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);D.t[k]=c.toDataURL('image/jpeg',.6);drawP()};im.src=r.result};r.readAsDataURL(f)}
+function pick(el,k){var f=el.files[0];if(!f)return;var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);D.t[k]=c.toDataURL('image/jpeg',.6);D.msg=D.msg||{};D.msg[k]='';drawP();saveDraft()};im.onerror=function(){D.msg=D.msg||{};D.msg[k]='⚠ এই ছবি খোলা যায়নি। অন্য ছবি বা JPG/PNG দিন।';drawP()};im.src=r.result};r.readAsDataURL(f)}
 var FL={photo:'ভাড়াটিয়ার ছবি',nid:'ভাড়াটিয়ার NID (সামনে)',nidB:'ভাড়াটিয়ার NID (পেছনে)',sNid:'স্ত্রীর NID (সামনে)',sNidB:'স্ত্রীর NID (পেছনে)',cert:'ম্যারেজ সার্টিফিকেট'};
 function openF(i){var t=P().t[i],ks=['photo','nid','nidB','sNid','sNidB','cert'],n=ks.filter(function(k){return t[k]}).length,loc='';
  ks.forEach(function(k){var m=/^f:\w+:(.*)\/[^\/]*$/.exec(t[k]||'');if(m)loc=m[1]});
