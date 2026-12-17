@@ -8,6 +8,10 @@ create table if not exists public.app_data (
 );
 alter table public.app_data enable row level security;
 
+-- Data API-তে ব্যবহারের অনুমতি (এটা না থাকলে "permission denied for table app_data" আসে)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.app_data to authenticated;
+
 drop policy if exists "own select" on public.app_data;
 drop policy if exists "own insert" on public.app_data;
 drop policy if exists "own update" on public.app_data;
