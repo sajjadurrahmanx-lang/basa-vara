@@ -1,10 +1,10 @@
 {
- "name": "দোকান হিসাব - মুদি দোকান",
- "short_name": "দোকান হিসাব",
+ "name": "বাড়িভাড়া উত্তোলন ও ডাটাবেজ",
+ "short_name": "বাড়িভাড়া",
  "start_url": "./index.html",
  "display": "standalone",
- "background_color": "#f5f7f6",
- "theme_color": "#176b52",
+ "background_color": "#14735a",
+ "theme_color": "#14735a",
  "lang": "bn",
  "icons": [
   {
